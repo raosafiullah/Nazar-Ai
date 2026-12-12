@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NazarAI — Autonomous Screen-Watch Focus &amp; Study Guardian</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#0B0F19',
+            surface: '#111827',
+            panel: '#151C2C',
+          },
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          boxShadow: {
+            'glow-indigo': '0 0 24px -4px rgba(99, 102, 241, 0.45)',
+            'glow-emerald': '0 0 24px -4px rgba(16, 185, 129, 0.45)',
+            'glow-red': '0 0 36px -2px rgba(244, 63, 94, 0.65)',
+            'glow-amber': '0 0 28px -4px rgba(245, 158, 11, 0.45)',
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #0B0F19;
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(99, 102, 241, 0.12), transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.08), transparent 35%),
+        linear-gradient(to right, rgba(99, 102, 241, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(99, 102, 241, 0.03) 1px, transparent 1px);
+      background-size: auto, auto, 36px 36px, 36px 36px;
+    }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.25); opacity: 0; }
+      100% { transform: scale(1.25); opacity: 0; }
+    }
+
+    .pulse-ring::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2px solid currentColor;
+      animation: pulseRing 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    @keyframes focusEmeraldPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35), 0 0 24px -4px rgba(16, 185, 129, 0.35); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0), 0 0 32px 0 rgba(16, 185, 129, 0.55); }
+    }
+
+    .emerald-focus-glow {
+      animation: focusEmeraldPulse 2.4s ease-in-out infinite;
+    }
+
+    @keyframes tutorHighlight {
+      0%, 100% { box-shadow: 0 0 24px -4px rgba(99, 102, 241, 0.5), 0 0 12px -2px rgba(245, 158, 11, 0.35); }
+      50% { box-shadow: 0 0 36px 0px rgba(99, 102, 241, 0.7), 0 0 20px 0px rgba(245, 158, 11, 0.5); }
+    }
+
+    .tutor-active-glow {
+      animation: tutorHighlight 2s ease-in-out infinite;
+    }
+
+    /* Custom dark scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.6);
+    }
+  </style>
+</head>
+<body class="text-slate-100 min-h-screen antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- Hidden sampling canvas for Privacy Shield 640x360 RAM-only JPEG downscaling -->
+  <canvas id="captureCanvas" width="640" height="360" class="hidden" aria-hidden="true"></canvas>
+
+  <!-- 1. TOP HEADER & PRIVACY-BY-DESIGN CONTROLS -->
+  <header class="sticky top-0 z-30 border-b border-indigo-500/20 bg-[#0B0F19]/85 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand + Live Status Pill -->
+      <div class="flex items-center gap-3.5">
+        <div class="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500/25 to-emerald-500/20 border border-indigo-400/40 shadow-glow-indigo">
+          <svg class="w-6 h-6 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+            <circle cx="12" cy="12" r="3" class="text-emerald-400" stroke="currentColor" />
+            <circle cx="12" cy="12" r="1" fill="currentColor" class="text-emerald-300" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+              Nazar<span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-emerald-400">AI</span>
+            </h1>
+            <!-- Live Status Indicator Pill -->
+            <div id="statusPill" class="relative inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border border-slate-700 bg-slate-800/80 text-slate-300 transition-all duration-300">
+              <span id="statusDot" class="relative w-2 h-2 rounded-full bg-slate-400"></span>
+              <span id="statusLabel">Idle</span>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">Autonomous Screen-Watch Focus &amp; Study Guardian</p>
+        </div>
+      </div>
+
+      <!-- Privacy Controls + API Key -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Privacy Shield Toggle -->
+        <div class="relative group flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/30">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="privacyShieldToggle" type="checkbox" checked class="sr-only peer" />
+            <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:bg-emerald-500/80 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4"></div>
+            <span class="text-xs font-medium text-emerald-300 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span class="whitespace-nowrap">Privacy Shield (Auto-Downscale to 640x360 &amp; Zero Storage)</span>
+            </span>
+          </label>
+          <!-- Info Badge + Hover/Click Popover -->
+          <button id="privacyInfoBtn" type="button" title="Privacy Architecture Info" class="text-slate-400 hover:text-emerald-300 transition-colors focus:outline-none" aria-label="Privacy Shield details">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 16v-4" />
+              <path d="M12 8h.01" />
+            </svg>
+          </button>
+          <div id="privacyTooltip" class="hidden group-hover:block absolute right-0 top-full mt-2 w-80 p-3.5 rounded-xl bg-slate-900/95 border border-emerald-500/40 shadow-2xl text-xs text-slate-300 z-50 backdrop-blur-xl">
+            <p class="font-semibold text-emerald-300 mb-1 flex items-center gap-1.5">
+              <span>Zero-Storage RAM Processing</span>
+            </p>
+            <p class="leading-relaxed text-slate-300">
+              Screen frames are captured into an ephemeral browser <code class="text-emerald-300 font-mono">&lt;canvas&gt;</code> in RAM, downscaled to <strong class="text-white">640×360</strong> JPEG, sent directly to Gemini via your API key, and immediately garbage-collected. Nothing is ever saved to disk or third-party cloud storage.
+            </p>
+          </div>
+        </div>
+
+        <!-- Instant Pause Watch Button -->
+        <button id="pauseWatchBtn" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
+          <svg id="pauseIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="6" y="4" width="4" height="16" />
+            <rect x="14" y="4" width="4" height="16" />
+          </svg>
+          <span id="pauseWatchLabel">Pause Watch</span>
+        </button>
+
+        <!-- API Key Modal Trigger -->
+        <button id="openApiModalBtn" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border border-indigo-500/40 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25 transition-all">
+          <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+          </svg>
+          <span id="apiKeyStatusBadge">Set Gemini API Key</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- 2. SESSION SETUP & SCREEN CAPTURE ENGINE -->
+    <section class="rounded-2xl border border-indigo-500/20 bg-slate-900/75 backdrop-blur-md p-4 sm:p-5 shadow-xl space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+        <!-- Study / Work Goal Input -->
+        <div class="lg:col-span-5 space-y-1.5">
+          <label for="goalInput" class="block text-xs font-semibold uppercase tracking-wider text-indigo-300">
+            Session Focus Goal
+          </label>
+          <div class="relative">
+            <input
+              id="goalInput"
+              type="text"
+              value="Debug C++ Pointers Lab"
+              placeholder="e.g., Debug C++ Pointers Lab or Prepare Operating Systems Midterm"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25 transition-all"
+            />
+          </div>
+        </div>
+
+        <!-- Duration Selector + Live Countdown -->
+        <div class="lg:col-span-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-300">Session Timer</span>
+            <span id="sessionTimerDisplay" class="font-mono text-sm font-bold text-emerald-400">25:00</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-duration="25" class="duration-btn px-2.5 py-2 rounded-xl text-xs font-semibold border border-indigo-500/60 bg-indigo-500/25 text-white transition-all">25m</button>
+            <button type="button" data-duration="45" class="duration-btn px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-[#0B0F19] text-slate-300 hover:border-indigo-500/40 transition-all">45m</button>
+            <button type="button" data-duration="60" class="duration-btn px-2.5 py-2 rounded-xl text-xs font-semibold border border-slate-700 bg-[#0B0F19] text-slate-300 hover:border-indigo-500/40 transition-all">60m</button>
+          </div>
+        </div>
+
+        <!-- AI Persona Dropdown -->
+        <div class="lg:col-span-4 space-y-1.5">
+          <label for="personaSelect" class="block text-xs font-semibold uppercase tracking-wider text-indigo-300">
+            AI Guardian Persona
+          </label>
+          <select id="personaSelect" class="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-slate-700/80 text-sm text-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25 transition-all">
+            <option value="Friendly Desi Dost">Friendly Desi Dost (Roman Urdu + English)</option>
+            <option value="Strict Professor">Strict Professor (Direct Academic Feedback)</option>
+            <option value="Calm Focus Coach">Calm Focus Coach (Supportive &amp; Mindful)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Primary Capture Actions + Demo Mode Bar -->
+      <div class="pt-3 border-t border-slate-800/90 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="startWatchBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white shadow-glow-indigo transition-all">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <path d="M8 21h8" />
+              <path d="M12 17v4" />
+            </svg>
+            <span id="startWatchLabel">Start Screen Watch</span>
+          </button>
+
+          <button id="scanNowBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 transition-all">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+              <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span>Scan Now</span>
+          </button>
+
+          <span id="scanCountdownBadge" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700 text-xs font-mono text-slate-300">
+            <span class="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-ping"></span>
+            Next scan in <strong id="nextScanSeconds" class="text-indigo-300">12s</strong>
+          </span>
+        </div>
+
+        <!-- Demo Mode (Simulate Screens) Bar -->
+        <div class="flex flex-wrap items-center gap-2 p-2 rounded-xl bg-[#0B0F19]/90 border border-slate-800">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1.5">
+            Demo Mode (Simulate Screens):
+          </span>
+          <button type="button" data-demo="focused" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 transition-all">
+            Simulate Focused (Coding in IDE)
+          </button>
+          <button type="button" data-demo="distracted" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 transition-all">
+            Simulate Distracted (Scrolling YouTube Shorts)
+          </button>
+          <button type="button" data-demo="stuck" class="demo-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 border border-amber-500/30 text-amber-300 hover:bg-amber-500/25 transition-all">
+            Simulate Stuck (C++ Segmentation Fault Error)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN DASHBOARD GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT / CENTER COLUMN (7 cols): KPIs + Screen Preview + Observation Timeline -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- 5. REAL-TIME KPI CARDS -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <!-- KPI 1: Focus Score (%) -->
+          <div class="rounded-2xl border border-indigo-500/20 bg-slate-900/75 p-4 backdrop-blur-md">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+              <span class="font-medium">Focus Score</span>
+              <span class="text-indigo-400 font-mono">LIVE</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="kpiFocusScore" class="text-3xl font-extrabold font-mono text-white">100%</span>
+              <span id="kpiFocusDelta" class="text-xs font-medium text-emerald-400">Optimal</span>
+            </div>
+            <div class="mt-2.5 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+              <div id="kpiFocusBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-500" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <!-- KPI 2: Focused vs Distracted Time -->
+          <div class="rounded-2xl border border-emerald-500/20 bg-slate-900/75 p-4 backdrop-blur-md">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+              <span class="font-medium">Focused vs. Distracted</span>
+              <span class="text-emerald-400 font-mono">TIME</span>
+            </div>
+            <div class="flex items-baseline gap-1.5 font-mono">
+              <span id="kpiFocusedTime" class="text-xl font-bold text-emerald-400">00:00</span>
+              <span class="text-slate-500 text-sm">/</span>
+              <span id="kpiDistractedTime" class="text-xl font-bold text-rose-400">00:00</span>
+            </div>
+            <p class="mt-2 text-[11px] text-slate-400">
+              Distractions caught: <strong id="kpiDistractionCount" class="text-rose-300 font-mono">0</strong>
+            </p>
+          </div>
+
+          <!-- KPI 3: Auto-Tutor Assists -->
+          <div class="rounded-2xl border border-amber-500/20 bg-slate-900/75 p-4 backdrop-blur-md">
+            <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+              <span class="font-medium">Auto-Tutor Assists</span>
+              <span class="text-amber-400 font-mono">AI HELP</span>
+            </div>
+            <div class="flex items-baseline gap-2">
+              <span id="kpiTutorAssists" class="text-3xl font-extrabold font-mono text-amber-300">0</span>
+              <span class="text-xs text-slate-400">proactive hints</span>
+            </div>
+            <p class="mt-2 text-[11px] text-slate-400 truncate" id="kpiLastScanSource">
+              Ready for screen watch or demo
+            </p>
+          </div>
+        </div>
+
+        <!-- COMPACT LIVE SCREEN PREVIEW CARD -->
+        <div id="previewCard" class="rounded-2xl border border-indigo-500/25 bg-slate-900/80 p-4 backdrop-blur-md transition-all duration-500">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold text-white">Live Screen Preview</h2>
+              <span id="previewResBadge" class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                640×360 • RAM-Only
+              </span>
+            </div>
+
+            <!-- Deep Focus Verified Emerald Pulse Badge -->
+            <div id="deepFocusBadge" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 border border-emerald-400/50 text-emerald-300">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              Deep Focus Verified
+            </div>
+
+            <!-- Analyzing Spinner Badge -->
+            <div id="analyzingBadge" class="hidden inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 border border-indigo-400/40 text-indigo-200">
+              <svg class="w-3.5 h-3.5 animate-spin text-indigo-300" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"></circle>
+                <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" class="opacity-80"></path>
+              </svg>
+              <span id="analyzingText">Gemini Analyzing...</span>
+            </div>
+          </div>
+
+          <!-- Video / Simulated Canvas Viewport -->
+          <div class="relative aspect-video w-full rounded-xl overflow-hidden bg-[#070A12] border border-slate-800 flex items-center justify-center">
+            <video id="screenVideo" autoplay playsinline muted class="hidden w-full h-full object-contain"></video>
+            <canvas id="demoPreviewCanvas" width="640" height="360" class="hidden w-full h-full object-contain"></canvas>
+
+            <!-- Idle Placeholder -->
+            <div id="previewPlaceholder" class="text-center px-6 py-8 max-w-md space-y-2.5">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+              </div>
+              <p class="text-sm font-medium text-slate-200">No Active Screen Stream</p>
+              <p class="text-xs text-slate-400 leading-relaxed">
+                Click <strong class="text-indigo-300">Start Screen Watch</strong> to share a window/tab every 12s, or use the <strong class="text-slate-200">Demo Mode</strong> buttons above for instant simulation.
+              </p>
+            </div>
+
+            <!-- Paused Privacy Veil -->
+            <div id="pausedVeil" class="hidden absolute inset-0 bg-[#0B0F19]/92 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 space-y-2">
+              <svg class="w-8 h-8 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+              <p class="text-sm font-semibold text-amber-300">Screen Watch Paused for Privacy</p>
+              <p class="text-xs text-slate-400">Frame sampling is suspended. Click Resume Watch in the header when ready.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- LIVE AI OBSERVATION TIMELINE -->
+        <div class="rounded-2xl border border-indigo-500/20 bg-slate-900/75 p-4 backdrop-blur-md">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-semibold text-white">Live AI Observation Timeline</h2>
+              <p class="text-[11px] text-slate-400">Real-time multimodal assessments &amp; persona nudges</p>
+            </div>
+            <button id="clearTimelineBtn" type="button" class="text-xs text-slate-400 hover:text-slate-200 transition-colors">
+              Clear Log
+            </button>
+          </div>
+          <div id="timelineContainer" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+            <div id="timelineEmpty" class="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+              Observations will appear here after your first screen scan or Demo Mode trigger.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN (5 cols): PROACTIVE AUTO-TUTOR SIDE PANEL -->
+      <aside id="autoTutorPanel" class="lg:col-span-5 rounded-2xl border border-indigo-500/25 bg-slate-900/85 p-5 backdrop-blur-md transition-all duration-500 lg:sticky lg:top-20">
+        <div class="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-800">
+          <div class="flex items-center gap-2.5">
+            <div id="tutorIconWrap" class="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 transition-colors">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" />
+                <path d="M9 21h6" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-white">Proactive Auto-Tutor</h2>
+              <p class="text-[11px] text-slate-400">Zero-prompt debugging &amp; study assistance</p>
+            </div>
+          </div>
+          <span id="tutorStateTag" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">
+            Standby
+          </span>
+        </div>
+
+        <!-- Detected Problem / Context Banner -->
+        <div id="tutorContextBanner" class="hidden mt-3.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1">
+          <div class="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+            <span>Detected Blocker</span>
+            <span id="tutorTimestamp" class="font-mono text-amber-200/80"></span>
+          </div>
+          <p id="tutorDetectedActivity" class="text-xs text-slate-200 font-medium"></p>
+        </div>
+
+        <!-- Auto-Tutor Hint Content -->
+        <div id="tutorContent" class="mt-4 space-y-3 text-sm text-slate-300 leading-relaxed max-h-[540px] overflow-y-auto pr-1">
+          <div class="rounded-xl border border-dashed border-slate-800 bg-[#0B0F19]/60 p-6 text-center space-y-2.5">
+            <p class="text-xs font-semibold text-indigo-300">Autonomous Stuck-Detection Ready</p>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              When NazarAI detects compiler errors, segmentation faults, or 2+ consecutive scans stuck on the same screen, actionable hints and code fixes appear here automatically — without typing a single prompt.
+            </p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- API KEY SETTINGS MODAL -->
+  <div id="apiModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl border border-indigo-500/40 bg-[#111827] p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+            </svg>
+          </div>
+          <h3 class="text-base font-bold text-white">Google Gemini API Settings</h3>
+        </div>
+        <button id="closeApiModalBtn" type="button" class="text-slate-400 hover:text-white transition-colors" aria-label="Close modal">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-400 leading-relaxed">
+        Your API key is stored locally in <code class="text-indigo-300 font-mono">localStorage</code> inside your browser and sent directly to the <code class="text-emerald-300 font-mono">gemini-3.5-flash-lite</code> REST endpoint.
+      </p>
+
+      <div class="space-y-1.5">
+        <label for="apiKeyInput" class="block text-xs font-semibold text-slate-300">Gemini API Key</label>
+        <div class="relative flex items-center">
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="AQ.... or AIzaSy..."
+            autocomplete="off"
+            class="w-full pr-20 pl-3.5 py-2.5 rounded-xl bg-[#0B0F19] border border-slate-700 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+          />
+          <button id="toggleApiKeyVisBtn" type="button" class="absolute right-2.5 px-2 py-1 text-[11px] font-medium text-slate-400 hover:text-white">
+            Show
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-[#0B0F19] border border-slate-800 text-[11px] font-mono text-slate-400 break-all">
+        Endpoint: <span id="apiEndpointDisplay" class="text-indigo-300">https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent</span>
+      </div>
+
+      <div class="flex items-center justify-between pt-2">
+        <button id="clearApiKeyBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-500/10 border border-rose-500/30 transition-all">
+          Clear Key
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="cancelApiModalBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition-all">
+            Cancel
+          </button>
+          <button id="saveApiKeyBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-glow-indigo transition-all">
+            Save API Key
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. REALITY-CHECK INTERVENTION OVERLAY (DISTRACTED) -->
+  <div id="distractionOverlay" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-rose-950/60 backdrop-blur-md">
+    <div class="w-full max-w-lg rounded-2xl border-2 border-rose-500 bg-[#0F0912] p-6 sm:p-7 shadow-glow-red space-y-5 text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-500/20 border border-rose-500/50 flex items-center justify-center text-rose-400 animate-bounce">
+        <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      </div>
+
+      <div class="space-y-1.5">
+        <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-rose-500/20 border border-rose-500/40 text-rose-300">
+          Reality-Check Intervention
+        </span>
+        <h3 class="text-2xl font-extrabold text-white">Focus Drift Detected!</h3>
+      </div>
+
+      <div class="p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-left space-y-1">
+        <p class="text-[11px] font-semibold uppercase tracking-wider text-rose-300">Detected On Screen</p>
+        <p id="overlayDetectedActivity" class="text-sm font-medium text-white"></p>
+      </div>
+
+      <div class="p-4 rounded-xl bg-slate-900/90 border border-slate-700 text-left space-y-1">
+        <p id="overlayPersonaLabel" class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300"></p>
+        <p id="overlayNudgeMessage" class="text-sm sm:text-base text-slate-100 leading-relaxed font-medium"></p>
+      </div>
+
+      <button id="dismissOverlayBtn" type="button" disabled class="w-full py-3 rounded-xl text-sm font-bold bg-rose-600 text-white disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed hover:bg-rose-500 transition-all">
+        Return to Focus (<span id="overlayCountdown">5</span>s)
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
